@@ -11,3 +11,38 @@ data.txt
 task6
 task7
 task1
+task9
+task10
+task17
+task18
+task21
+task25
+.nfs*
+task30_server
+task30_client
+task31_server
+task31_client
+task32_server
+task32_client
+*.o
+
+# NFS temporary files
+.nfs*
+
+# PID files
+*.pid
+
+# Compiled binaries
+task30_server
+task30_client
+task31_server
+task31_client
+task32_server
+task32_client
+
+# Object files
+*.o
+# Temporary server files
+.task32_server.pid
+fd
+revents
