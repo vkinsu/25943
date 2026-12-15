@@ -17,6 +17,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/ioctl.h>
+#include <sys/file.h>
 
 #define SOCKET_PATH "./task32.sock"
 #define MAX_CLIENTS 32
@@ -37,21 +38,28 @@ static void stop_handler(int sig)
     running = 0;
 }
 
-//настройка асинхронного режима сокета
+// Настройка асинхронного режима сокета
 static int setup_async(int fd)
 {
-    int enabled = 1;
-
     if (fcntl(fd, F_SETOWN, getpid()) == -1)
         return -1;
 
-    if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1)
+    int flags = fcntl(fd, F_GETFL, 0);
+
+    if (flags == -1)
         return -1;
 
-    if (ioctl(fd, FIOASYNC, &enabled) == -1)
+#ifdef __sun
+    return fcntl(fd, F_SETFL,
+                 flags | O_NONBLOCK | FASYNC);
+#else
+    int enabled = 1;
+
+    if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1)
         return -1;
 
-    return 0;
+    return ioctl(fd, FIOASYNC, &enabled);
+#endif
 }
 
 int main(void)
@@ -80,6 +88,10 @@ int main(void)
     sigaddset(&blocked, SIGTERM);
 
     sigprocmask(SIG_BLOCK, &blocked, &previous);
+
+    sigdelset(&previous, SIGIO);
+    sigdelset(&previous, SIGINT);
+    sigdelset(&previous, SIGTERM);
 
     struct sockaddr_un address = {0};
     address.sun_family = AF_UNIX;
