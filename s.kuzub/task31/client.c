@@ -61,7 +61,7 @@ int main(int argc, char **argv) {
   enum { CONNECT_ATTEMPTS = 11, CONNECT_PAUSE_US = 100000 };
   int fd;
 
-  for (int attempt = 1; ; attempt++) {
+  for (int attempt = 1;; attempt++) {
     fd = open_socket(path, &addr, &len);
     if (fd == -1)
       return 1;

@@ -1,13 +1,13 @@
 #ifndef SOCKET_IO_H
 #define SOCKET_IO_H
 
-#include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/types.h>
 #include <sys/un.h>
 
 #define DEFAULT_SOCKET_PATH "task32.sock"
 
-enum { BUFFER_SIZE = 256, MAX_CLIENTS = 32 };
+enum { BUFFER_SIZE = 1, MAX_CLIENTS = 32 };
 
 int open_socket(const char *path, struct sockaddr_un *addr, socklen_t *len);
 int start_server(const char *path, int backlog);
