@@ -116,6 +116,7 @@ static int write_all(int fd, const char *buffer, size_t length)
             if (errno == EINTR) {
                 continue;
             }
+
             return -1;
         }
 
@@ -133,9 +134,8 @@ static int write_all(int fd, const char *buffer, size_t length)
 
 static int receive_text(int fd)
 {
-    char buffer[4096];
+    char buffer[1];
     ssize_t length;
-    size_t i;
 
     do {
         length = read(fd, buffer, sizeof(buffer));
@@ -155,11 +155,9 @@ static int receive_text(int fd)
         return -1;
     }
 
-    for (i = 0; i < (size_t)length; i++) {
-        buffer[i] = (char)toupper((unsigned char)buffer[i]);
-    }
+    buffer[0] = (char)toupper((unsigned char)buffer[0]);
 
-    if (write_all(STDOUT_FILENO, buffer, (size_t)length) == -1) {
+    if (write_all(STDOUT_FILENO, buffer, 1) == -1) {
         fail("write");
     }
 

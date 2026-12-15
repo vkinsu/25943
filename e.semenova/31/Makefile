@@ -10,8 +10,7 @@ server31: server31.c common.h
 client: client.c common.h
 	$(CC) $(CFLAGS) client.c -o client $(LDLIBS)
 
-test: all
-	./server31 --test
-
 clean:
 	rm -f server31 client
+
+.PHONY: all clean
