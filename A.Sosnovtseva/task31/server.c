@@ -1,5 +1,4 @@
 #define _POSIX_C_SOURCE 200809L
-#define _DARWIN_C_SOURCE
 
 #ifdef __sun
 #define __EXTENSIONS__
@@ -11,76 +10,16 @@
 #include <ctype.h>
 #include <errno.h>
 #include <unistd.h>
-#include <signal.h>
-#include <fcntl.h>
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <sys/ioctl.h>
+#include <sys/select.h>
 
-#define SOCKET_PATH "./task32.sock"
-#define MAX_CLIENTS 32
+#define SOCKET_PATH "./task31.sock"
 #define BUFFER_SIZE 128
-
-static volatile sig_atomic_t running = 1;
-
-//обработчик сигнала о доступности данных
-static void io_handler(int sig)
-{
-    (void)sig;
-}
-
-//завершение работы сервера
-static void stop_handler(int sig)
-{
-    (void)sig;
-    running = 0;
-}
-
-//настройка асинхронного режима сокета
-static int setup_async(int fd)
-{
-    int enabled = 1;
-
-    if (fcntl(fd, F_SETOWN, getpid()) == -1)
-        return -1;
-
-    if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1)
-        return -1;
-
-    if (ioctl(fd, FIOASYNC, &enabled) == -1)
-        return -1;
-
-    return 0;
-}
 
 int main(void)
 {
-    int clients[MAX_CLIENTS];
-    char buffer[BUFFER_SIZE];
-
-    for (int i = 0; i < MAX_CLIENTS; i++)
-        clients[i] = -1;
-
-    struct sigaction action = {0};
-
-    sigemptyset(&action.sa_mask);
-    action.sa_handler = io_handler;
-    sigaction(SIGIO, &action, NULL);
-
-    action.sa_handler = stop_handler;
-    sigaction(SIGINT, &action, NULL);
-    sigaction(SIGTERM, &action, NULL);
-
-    sigset_t blocked, previous;
-
-    sigemptyset(&blocked);
-    sigaddset(&blocked, SIGIO);
-    sigaddset(&blocked, SIGINT);
-    sigaddset(&blocked, SIGTERM);
-
-    sigprocmask(SIG_BLOCK, &blocked, &previous);
-
     struct sockaddr_un address = {0};
     address.sun_family = AF_UNIX;
     strcpy(address.sun_path, SOCKET_PATH);
@@ -92,107 +31,105 @@ int main(void)
         return EXIT_FAILURE;
     }
 
+    if (listener >= FD_SETSIZE) {
+        close(listener);
+        return EXIT_FAILURE;
+    }
+
     unlink(SOCKET_PATH);
 
     if (bind(listener, (struct sockaddr *)&address,
-             sizeof(address)) == -1 ||
-        listen(listener, 10) == -1 ||
-        setup_async(listener) == -1) {
+             sizeof(address)) == -1) {
+        perror("bind");
+        close(listener);
+        return EXIT_FAILURE;
+    }
 
-        perror("server setup");
+    if (listen(listener, 10) == -1) {
+        perror("listen");
         close(listener);
         unlink(SOCKET_PATH);
         return EXIT_FAILURE;
     }
 
+    fd_set clients, ready;
+    FD_ZERO(&clients);
+    FD_SET(listener, &clients);
+
+    int max_fd = listener;
+    char buffer[BUFFER_SIZE];
+
     printf("Server started\n");
     fflush(stdout);
 
-    while (running) {
+    while (1) {
+        ready = clients;
 
-        //принимаем новые подключения
-        while (1) {
-            int fd = accept(listener, NULL, NULL);
-
-            if (fd == -1) {
-                if (errno == EINTR)
-                    continue;
-
-                if (errno != EAGAIN && errno != EWOULDBLOCK)
-                    perror("accept");
-
-                break;
-            }
-
-            int i;
-
-            for (i = 0; i < MAX_CLIENTS; i++) {
-                if (clients[i] == -1)
-                    break;
-            }
-
-            if (i == MAX_CLIENTS) {
-                close(fd);
+        // Ожидаем активности на любом сокете
+        if (select(max_fd + 1, &ready,
+                   NULL, NULL, NULL) == -1) {
+            if (errno == EINTR)
                 continue;
-            }
 
-            if (setup_async(fd) == -1) {
-                perror("setup_async");
-                close(fd);
-                continue;
-            }
-
-            clients[i] = fd;
+            perror("select");
+            break;
         }
 
-        //читаем доступные данные всех клиентов
-        int received;
+        for (int fd = 0; fd <= max_fd; fd++) {
+            if (!FD_ISSET(fd, &ready))
+                continue;
 
-        do {
-            received = 0;
+            // Подключение нового клиента
+            if (fd == listener) {
+                int client = accept(listener, NULL, NULL);
 
-            for (int i = 0; i < MAX_CLIENTS; i++) {
-                if (clients[i] == -1)
+                if (client == -1) {
+                    perror("accept");
                     continue;
+                }
 
-                ssize_t n = read(clients[i], buffer,
-                                 sizeof(buffer));
+                if (client >= FD_SETSIZE) {
+                    close(client);
+                    continue;
+                }
+
+                FD_SET(client, &clients);
+
+                if (client > max_fd)
+                    max_fd = client;
+            }
+            else {
+                // Получаем очередную порцию текста
+                ssize_t n = read(fd, buffer, sizeof(buffer));
 
                 if (n > 0) {
-                    for (ssize_t j = 0; j < n; j++)
-                        buffer[j] = toupper(
-                            (unsigned char)buffer[j]);
+                    for (ssize_t i = 0; i < n; i++) {
+                        buffer[i] =
+                            toupper((unsigned char)buffer[i]);
+                    }
 
                     fwrite(buffer, 1, n, stdout);
                     fflush(stdout);
-                    received = 1;
                 }
-                else if (n == 0 ||
-                         (n < 0 && errno != EAGAIN &&
-                          errno != EWOULDBLOCK &&
-                          errno != EINTR)) {
+                else {
+                    if (n < 0 && errno == EINTR)
+                        continue;
 
-                    close(clients[i]);
-                    clients[i] = -1;
-                }
-                else if (n < 0 && errno == EINTR) {
-                    received = 1;
+                    if (n < 0)
+                        perror("read");
+
+                    close(fd);
+                    FD_CLR(fd, &clients);
                 }
             }
-
-        } while (received);
-
-        //ожидаем следующего сигнала
-        sigsuspend(&previous);
+        }
     }
 
-    for (int i = 0; i < MAX_CLIENTS; i++) {
-        if (clients[i] != -1)
-            close(clients[i]);
+    for (int fd = 0; fd <= max_fd; fd++) {
+        if (FD_ISSET(fd, &clients))
+            close(fd);
     }
 
-    close(listener);
     unlink(SOCKET_PATH);
-
-    return EXIT_SUCCESS;
+    return EXIT_FAILURE;
 }
