@@ -26,7 +26,7 @@
 
 #define SOCKET_PATH "/tmp/uds_32_d.tikhonov_upper.sock"
 #define MAX_CLIENTS 64
-#define BUFFER_SIZE 256
+#define BUFFER_SIZE 16
 
 static int client_fds[MAX_CLIENTS];
 static volatile sig_atomic_t got_sigpoll;

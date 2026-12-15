@@ -8,6 +8,8 @@
 #include <unistd.h>
 
 #define SOCKET_PATH "/tmp/uds_32_d.tikhonov_upper.sock"
+#define LINE_COUNT 25
+#define LINE_DELAY 100000
 
 static int send_text(int descriptor, const char *text, size_t length)
 {
@@ -33,16 +35,19 @@ static int send_text(int descriptor, const char *text, size_t length)
 int main(int argc, char **argv)
 {
     struct sockaddr_un address;
-    const char *text;
+    char line[64];
+    int letters;
     int sock_fd;
+    int i;
 
-    if (argc != 2)
+    if (argc != 2 ||
+        (strcmp(argv[1], "letters") != 0 && strcmp(argv[1], "digits") != 0))
     {
-        fprintf(stderr, "Usage: %s text\n", argv[0]);
+        fprintf(stderr, "Usage: %s letters|digits\n", argv[0]);
         return EXIT_FAILURE;
     }
 
-    text = argv[1];
+    letters = strcmp(argv[1], "letters") == 0;
 
     sock_fd = socket(AF_UNIX, SOCK_STREAM, 0);
     if (sock_fd == -1)
@@ -62,12 +67,24 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    if (send_text(sock_fd, text, strlen(text)) == -1 ||
-        send_text(sock_fd, "\n", 1) == -1)
+    for (i = 1; i <= LINE_COUNT; i++)
     {
-        perror("write");
-        close(sock_fd);
-        return EXIT_FAILURE;
+        if (letters != 0)
+        {
+            snprintf(line, sizeof line, "abcdefgh ijklmnop %d\n", i);
+        }
+        else
+        {
+            snprintf(line, sizeof line, "01234567 89012345 %d\n", i);
+        }
+
+        if (send_text(sock_fd, line, strlen(line)) == -1)
+        {
+            perror("write");
+            close(sock_fd);
+            return EXIT_FAILURE;
+        }
+        usleep(LINE_DELAY);
     }
 
     close(sock_fd);

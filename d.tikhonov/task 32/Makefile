@@ -4,7 +4,7 @@ all:
 	if [ "`uname -s`" = "SunOS" ]; then LIBS="-lsocket -lnsl"; else LIBS=""; fi; \
 	gcc task32_client.c -o lab32_client -Wall -Wextra -Wpedantic -g $$LIBS
 	./lab32_server & pid=$$!; sleep 1; \
-	./lab32_client "client one"; ./lab32_client "client two"; \
+	./lab32_client letters & ./lab32_client digits; wait; \
 	kill $$pid 2>/dev/null; wait
 
 clean:
