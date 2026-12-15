@@ -56,7 +56,7 @@ int main(int argc, char *argv[])
     int position = 0;
     struct timespec delay = {0, 100000000};
 
-    // Отправляем текст блоками случайной длины
+    //отправляем текст блоками случайной длины
     while (position < length) {
         int count = 1 + rand() % 5;
 

@@ -63,7 +63,7 @@ int main(void)
     while (1) {
         ready = clients;
 
-        // Ожидаем активности на любом сокете
+        //ожидаем активности на любом сокете
         if (select(max_fd + 1, &ready,
                    NULL, NULL, NULL) == -1) {
             if (errno == EINTR)
@@ -77,7 +77,7 @@ int main(void)
             if (!FD_ISSET(fd, &ready))
                 continue;
 
-            // Подключение нового клиента
+            //подключение нового клиента
             if (fd == listener) {
                 int client = accept(listener, NULL, NULL);
 
@@ -97,7 +97,7 @@ int main(void)
                     max_fd = client;
             }
             else {
-                // Получаем очередную порцию текста
+                //получаем очередную порцию текста
                 ssize_t n = read(fd, buffer, sizeof(buffer));
 
                 if (n > 0) {
