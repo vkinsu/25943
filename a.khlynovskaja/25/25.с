@@ -1,0 +1,48 @@
+/* 25.c — связь родителя и потомка через программный канал */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <unistd.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+
+int main(void)
+{
+    int pipefd[2];
+    pid_t pid;
+    const char *text = "Hello, World! This is a TeSt string.\n";
+
+    if (pipe(pipefd) == -1) {
+        perror("pipe");
+        exit(EXIT_FAILURE);
+    }
+
+    switch (pid = fork()) {
+        case -1:
+            perror("fork");
+            exit(EXIT_FAILURE);
+
+        case 0: {                    /* потомок: читает, toupper, выводит */
+            char buf[256];
+            ssize_t n;
+            close(pipefd[1]);        /* конец записи не нужен */
+            while ((n = read(pipefd[0], buf, sizeof(buf))) > 0) {
+                ssize_t i;
+                for (i = 0; i < n; i++)
+                    buf[i] = (char)toupper((unsigned char)buf[i]);
+                write(STDOUT_FILENO, buf, (size_t)n);
+            }
+            close(pipefd[0]);
+            _exit(EXIT_SUCCESS);
+        }
+
+        default:                     /* родитель: пишет текст в канал */
+            close(pipefd[0]);        /* конец чтения не нужен */
+            write(pipefd[1], text, strlen(text));
+            close(pipefd[1]);        /* закрыли -> потомок увидит EOF */
+            waitpid(pid, NULL, 0);
+    }
+
+    return EXIT_SUCCESS;
+}
